@@ -77,7 +77,7 @@ def make_art(image: Image.Image, width: int, mode: str, contrast: float,
                 value = max(0.0, min(1.0, brightness * (1.0 - edge_strength) + edge * edge_strength))
             else:
                 value = brightness
-            index = round(value * (len(RAMP) - 1))
+            index = round((1.0 - value) * (len(RAMP) - 1))
             chars.append(RAMP[index])
             color_row.append(rgb_pixels[x, y])
         lines.append("".join(chars).rstrip())
