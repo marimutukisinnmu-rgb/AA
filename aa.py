@@ -1,7 +1,8 @@
 from __future__ import annotations
 
 import argparse
-import html
+import base64
+import json
 from pathlib import Path
 
 from PIL import Image, ImageEnhance, ImageFilter, ImageOps
@@ -96,22 +97,71 @@ def write_txt(path: Path, lines: list[str]) -> None:
 
 def write_html(path: Path, lines: list[str], colors: list[list[tuple[int, int, int]]],
                background: str) -> None:
+    # Store one canvas in the DOM instead of creating a span for every character.
     bg = "#000" if background == "black" else "#fff"
-    chunks = [
-        "<!doctype html><html lang=\"en\"><head><meta charset=\"utf-8\">",
-        "<meta name=\"viewport\" content=\"width=device-width, initial-scale=1\">",
-        "<title>Image ASCII Art</title><style>",
-        f"html,body{{background:{bg};margin:0;padding:12px}}",
-        "pre{font:8px/8px 'Cascadia Mono','Consolas',monospace;white-space:pre;width:max-content}",
-        "</style></head><body><pre>"
-    ]
+    packed_colors = bytearray()
     for line, row in zip(lines, colors):
-        for char, (r, g, b) in zip(line, row):
-            chunks.append(f'<span style="color:rgb({r},{g},{b})">{html.escape(char)}</span>')
-        chunks.append("\n")
-    chunks.append("</pre></body></html>")
-    path.write_text("".join(chunks), encoding="utf-8")
+        for _, (r, g, b) in zip(line, row):
+            packed_colors.extend((r, g, b))
 
+    text_data = json.dumps(lines, ensure_ascii=True, separators=(",", ":"))
+    color_data = base64.b64encode(packed_colors).decode("ascii")
+    html_text = f"""<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Image ASCII Art</title>
+<style>
+html,body{{background:{bg};margin:0;padding:12px}}
+#art{{display:block;max-width:100%;height:auto;image-rendering:auto}}
+</style>
+</head>
+<body>
+<canvas id="art"></canvas>
+<script>
+"use strict";
+const lines = {text_data};
+const encodedColors = "{color_data}";
+const raw = atob(encodedColors);
+const colors = new Uint8Array(raw.length);
+for (let i = 0; i < raw.length; i++) colors[i] = raw.charCodeAt(i);
+
+const canvas = document.getElementById("art");
+const ctx = canvas.getContext("2d", {{ alpha: false }});
+const cellWidth = 8;
+const lineHeight = 12;
+const fontSize = 10;
+const columns = Math.max(0, ...lines.map(line => [...line].length));
+canvas.width = columns * cellWidth;
+canvas.height = lines.length * lineHeight;
+ctx.fillStyle = "{bg}";
+ctx.fillRect(0, 0, canvas.width, canvas.height);
+ctx.font = fontSize + "px Consolas, 'Cascadia Mono', monospace";
+ctx.textBaseline = "top";
+
+let colorIndex = 0;
+let rowIndex = 0;
+function drawBatch() {{
+    const stop = Math.min(rowIndex + 20, lines.length);
+    for (; rowIndex < stop; rowIndex++) {{
+        const chars = [...lines[rowIndex]];
+        for (let col = 0; col < chars.length; col++) {{
+            const r = colors[colorIndex++];
+            const g = colors[colorIndex++];
+            const b = colors[colorIndex++];
+            ctx.fillStyle = "rgb(" + r + "," + g + "," + b + ")";
+            ctx.fillText(chars[col], col * cellWidth, rowIndex * lineHeight);
+        }}
+    }}
+    if (rowIndex < lines.length) requestAnimationFrame(drawBatch);
+}}
+drawBatch();
+</script>
+</body>
+</html>
+"""
+    path.write_text(html_text, encoding="utf-8")
 
 def write_ansi(path: Path, lines: list[str], colors: list[list[tuple[int, int, int]]],
                background: str) -> None:
