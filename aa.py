@@ -55,7 +55,7 @@ def prepare_image(image: Image.Image, width: int, contrast: float) -> tuple[Imag
 
 def make_art(image: Image.Image, width: int, mode: str, contrast: float,
              edge_strength: float) -> tuple[list[str], list[list[tuple[int, int, int]]]]:
-    resized, gray = prepare_image(image, width, contrast)
+    resized, gray = prepare_image(image, width, contrast, sharpness)
     edge_image = ImageOps.grayscale(resized).filter(ImageFilter.FIND_EDGES)
     edge_image = ImageEnhance.Contrast(edge_image).enhance(2.0)
 
@@ -72,9 +72,9 @@ def make_art(image: Image.Image, width: int, mode: str, contrast: float,
             brightness = pixels[x, y] / 255.0
             edge = edge_pixels[x, y] / 255.0
             if mode == "edge":
-                value = max(0.0, min(1.0, brightness * 0.72 + edge * 0.28))
+                value = max(0.0, min(1.0, brightness * 0.72 + (1.0 - edge) * 0.28))
             elif mode == "hybrid":
-                value = max(0.0, min(1.0, brightness * (1.0 - edge_strength) + edge * edge_strength))
+                value = max(0.0, min(1.0, brightness * (1.0 - edge_strength) + (1.0 - edge) * edge_strength))
             else:
                 value = brightness
             index = round((1.0 - value) * (len(RAMP) - 1))
@@ -128,7 +128,7 @@ def main() -> int:
         raise SystemExit("--edge-strength must be between 0.0 and 1.0")
 
     image = load_image(args.image)
-    lines, colors = make_art(image, args.width, args.mode, args.contrast, args.edge_strength)
+    lines, colors = make_art(image, args.width, args.mode, args.contrast, args.sharpness, args.edge_strength)
 
     base = Path(args.output).expanduser() if args.output else Path(args.image).with_suffix("")
     if base.suffix.lower() in (".txt", ".html", ".ans", ".ansi"):
