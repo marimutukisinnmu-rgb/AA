@@ -22,7 +22,10 @@ def parse_args() -> argparse.Namespace:
                         help="Output format (default: all)")
     parser.add_argument("-o", "--output", default=None,
                         help="Output file path/base name (default: input name + '_aa')")
-    parser.add_argument("--contrast", type=float, default=1.15,
+    parser.add_argument("--contrast", type=float, default=1.25,
+                        help="Contrast multiplier (default: 1.25)")
+    parser.add_argument("--sharpness", type=float, default=2.0,
+                        help="Image sharpening strength; 0 disables it (default: 2.0)")
                         help="Contrast multiplier (default: 1.15)")
     parser.add_argument("--edge-strength", type=float, default=0.30,
                         help="Edge contribution for hybrid mode, 0.0-1.0 (default: 0.30)")
@@ -40,7 +43,21 @@ def load_image(path: str) -> Image.Image:
         return ImageOps.exif_transpose(source).convert("RGB")
 
 
-def prepare_image(image: Image.Image, width: int, contrast: float) -> tuple[Image.Image, Image.Image]:
+def prepare_image(image: Image.Image, width: int, contrast: float,
+                  sharpness: float) -> tuple[Image.Image, Image.Image]:
+    # Sharpen the source before resizing to preserve fine details.
+    if sharpness > 0:
+        image = image.filter(ImageFilter.UnsharpMask(radius=1.5, percent=130, threshold=2))
+        image = ImageEnhance.Sharpness(image).enhance(sharpness)
+    # Terminal cells are roughly twice as tall as they are wide.
+    height = max(1, round(image.height / image.width * width * 0.50))
+    resized = image.resize((width, height), Image.Resampling.LANCZOS)
+    gray = ImageOps.grayscale(resized)
+    gray = ImageOps.autocontrast(gray, cutoff=0.5)
+    if contrast > 0:
+        gray = ImageEnhance.Contrast(gray).enhance(contrast)
+    gray = gray.filter(ImageFilter.UnsharpMask(radius=1.0, percent=90, threshold=2))
+    return resized, gray
     # Terminal cells are roughly twice as tall as they are wide.
     height = max(1, round(image.height / image.width * width * 0.50))
     resized = image.resize((width, height), Image.Resampling.LANCZOS)
@@ -54,7 +71,7 @@ def prepare_image(image: Image.Image, width: int, contrast: float) -> tuple[Imag
 
 
 def make_art(image: Image.Image, width: int, mode: str, contrast: float,
-             edge_strength: float) -> tuple[list[str], list[list[tuple[int, int, int]]]]:
+             sharpness: float, edge_strength: float) -> tuple[list[str], list[list[tuple[int, int, int]]]]:
     resized, gray = prepare_image(image, width, contrast, sharpness)
     edge_image = ImageOps.grayscale(resized).filter(ImageFilter.FIND_EDGES)
     edge_image = ImageEnhance.Contrast(edge_image).enhance(2.0)
@@ -124,6 +141,8 @@ def main() -> int:
     args = parse_args()
     if args.width < 10 or args.width > 1000:
         raise SystemExit("--width must be between 10 and 1000")
+    if args.sharpness < 0:
+        raise SystemExit("--sharpness must be 0 or greater")
     if not 0.0 <= args.edge_strength <= 1.0:
         raise SystemExit("--edge-strength must be between 0.0 and 1.0")
 
