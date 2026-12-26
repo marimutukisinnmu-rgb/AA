@@ -26,7 +26,6 @@ def parse_args() -> argparse.Namespace:
                         help="Contrast multiplier (default: 1.25)")
     parser.add_argument("--sharpness", type=float, default=2.0,
                         help="Image sharpening strength; 0 disables it (default: 2.0)")
-                        help="Contrast multiplier (default: 1.15)")
     parser.add_argument("--edge-strength", type=float, default=0.30,
                         help="Edge contribution for hybrid mode, 0.0-1.0 (default: 0.30)")
     parser.add_argument("--background", choices=("black", "white"), default="black",
@@ -58,17 +57,6 @@ def prepare_image(image: Image.Image, width: int, contrast: float,
         gray = ImageEnhance.Contrast(gray).enhance(contrast)
     gray = gray.filter(ImageFilter.UnsharpMask(radius=1.0, percent=90, threshold=2))
     return resized, gray
-    # Terminal cells are roughly twice as tall as they are wide.
-    height = max(1, round(image.height / image.width * width * 0.50))
-    resized = image.resize((width, height), Image.Resampling.LANCZOS)
-    gray = ImageOps.grayscale(resized)
-    gray = ImageOps.autocontrast(gray)
-    if contrast > 0:
-        gray = ImageEnhance.Contrast(gray).enhance(contrast)
-    edges = ImageOps.grayscale(resized).filter(ImageFilter.FIND_EDGES)
-    edges = ImageEnhance.Contrast(edges).enhance(2.0)
-    return resized, gray
-
 
 def make_art(image: Image.Image, width: int, mode: str, contrast: float,
              sharpness: float, edge_strength: float) -> tuple[list[str], list[list[tuple[int, int, int]]]]:
